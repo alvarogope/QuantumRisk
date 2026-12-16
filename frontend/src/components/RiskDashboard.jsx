@@ -1,171 +1,103 @@
-import QuantumVsClassical from './QuantumVsClassical'
-import VaRGauge from './VaRGauge'
+import OptionPrice from './OptionPrice'
+import ValueAtRisk from './ValueAtRisk'
+import { buildAssessment } from '../assessment'
+import { PORTFOLIO_VALUE, N_SIMULATIONS, N_QUBITS, N_BINS, RISK_FREE_RATE, CONFIDENCE } from '../config'
+import { usd } from '../format'
 
-/* ── Recommendation engine ────────────────────────────────────────────────── */
-function buildRecommendations(optionData, varData, strike) {
-  const recs           = []
-  const ticker         = optionData.ticker
-  const volPct         = parseFloat(optionData.volatility_pct)   // e.g. 23.4
-  const currentPrice   = optionData.current_price
-  const classicalOpt   = optionData.classical?.option_price
-  const quantumOpt     = optionData.quantum?.option_price
-  const classicalVar   = varData.classical?.var ?? 0
-  const varPct         = (classicalVar / 100_000) * 100           // % of $100k portfolio
-  const varDisplay     = `$${Math.round(classicalVar).toLocaleString()}`
-
-  /* 1 · Volatility ──────────────────────────────────────────────────────── */
-  if (volPct < 15) {
-    recs.push({
-      tag: 'VOLATILITY', color: 'green',
-      text: `Low volatility detected. ${ticker} is historically stable. Option premiums are relatively cheap.`,
-    })
-  } else if (volPct <= 30) {
-    recs.push({
-      tag: 'VOLATILITY', color: 'amber',
-      text: `Moderate volatility. Option pricing reflects normal market uncertainty for ${ticker}.`,
-    })
-  } else {
-    recs.push({
-      tag: 'VOLATILITY', color: 'red',
-      text: `High volatility detected (${volPct.toFixed(1)}%). Option premiums are elevated. This asset carries significant price uncertainty.`,
-    })
-  }
-
-  /* 2 · VaR / daily risk ────────────────────────────────────────────────── */
-  if (varPct < 1) {
-    recs.push({
-      tag: 'DAILY RISK', color: 'green',
-      text: `Portfolio risk is low. A $100,000 position in ${ticker} has a 95% chance of losing less than ${varDisplay} in a single trading day.`,
-    })
-  } else if (varPct <= 2) {
-    recs.push({
-      tag: 'DAILY RISK', color: 'amber',
-      text: `Moderate daily risk. Consider whether this position size aligns with your risk tolerance.`,
-    })
-  } else {
-    recs.push({
-      tag: 'DAILY RISK', color: 'red',
-      text: `Elevated daily risk. At ${varPct.toFixed(2)}% of portfolio, consider reducing position size or hedging with put options.`,
-    })
-  }
-
-  /* 3 · Quantum vs classical divergence ─────────────────────────────────── */
-  if (classicalOpt != null && quantumOpt != null) {
-    if (classicalOpt === 0 && quantumOpt === 0) {
-      recs.push({
-        tag: 'METHOD AGREEMENT', color: 'green',
-        text: 'Both methods predict a near-zero option value, indicating high agreement on this out-of-the-money position.',
-      })
-    } else if (classicalOpt > 0) {
-      const diff = Math.abs(classicalOpt - quantumOpt) / classicalOpt * 100
-      if (diff < 10) {
-        recs.push({
-          tag: 'METHOD AGREEMENT', color: 'green',
-          text: 'Quantum and classical methods are in close agreement. Result confidence is high.',
-        })
-      } else if (diff <= 30) {
-        recs.push({
-          tag: 'METHOD AGREEMENT', color: 'amber',
-          text: `Moderate divergence between methods (${diff.toFixed(1)}%). This is expected with 3-qubit discretisation.`,
-        })
-      } else {
-        recs.push({
-          tag: 'METHOD AGREEMENT', color: 'red',
-          text: `Significant divergence between methods (${diff.toFixed(1)}%). Quantum estimate is less precise for this asset. Increase qubits for better accuracy.`,
-        })
-      }
-    }
-  }
-
-  /* 4 · Deep out of the money ───────────────────────────────────────────── */
-  if (strike != null && currentPrice != null && strike > currentPrice * 1.3) {
-    recs.push({
-      tag: 'OPTION DEPTH', color: 'amber',
-      text: 'Strike price is significantly above current price. This is a deep out-of-the-money option, with low probability of profit but limited downside to the premium paid.',
-    })
-  }
-
-  return recs
-}
-
-/* ── Recommendation row ───────────────────────────────────────────────────── */
-function RecRow({ tag, color, text }) {
-  return (
-    <div className="rec-row">
-      <span className={`rec-dot rec-dot--${color}`} aria-hidden="true" />
-      <div className="rec-body">
-        <span className="rec-tag">{tag}</span>
-        <span className="rec-text">{text}</span>
-      </div>
-    </div>
-  )
-}
-
-/* ── Dashboard ────────────────────────────────────────────────────────────── */
-export default function RiskDashboard({ results }) {
-  const { optionData, varData, strike } = results
-
-  const recs = buildRecommendations(optionData, varData, strike)
+export default function RiskDashboard({ results, stale }) {
+  const { optionData, varData, strike, months } = results
+  const assessment = buildAssessment(results)
 
   return (
-    <div className="dashboard">
+    <div className={`results${stale ? ' results--stale' : ''}`} aria-busy={stale}>
+      <section className="summary" aria-label="Market data">
+        <h2 className="summary-ticker">{optionData.ticker}</h2>
+        <dl className="summary-stats">
+          <div>
+            <dt>Spot price</dt>
+            <dd>{usd(optionData.current_price)}</dd>
+          </div>
+          <div>
+            <dt>Volatility</dt>
+            <dd>{optionData.volatility_pct}%<span className="dd-sub">1Y, annualized</span></dd>
+          </div>
+          <div>
+            <dt>Strike</dt>
+            <dd>{usd(strike, 0)}</dd>
+          </div>
+          <div>
+            <dt>Expiry</dt>
+            <dd>{months} mo</dd>
+          </div>
+        </dl>
+      </section>
 
-      {/* ── 4 key metrics ─────────────────────────────────────────────────── */}
-      <div className="stats-row">
-
-        <div className="glass stat-card accent-blue">
-          <span className="stat-label">Ticker</span>
-          <span className="stat-value blue">{optionData.ticker}</span>
-          <span className="explain italic">Stock symbol fetched from Yahoo Finance</span>
-        </div>
-
-        <div className="glass stat-card accent-white">
-          <span className="stat-label">Current Price</span>
-          <span className="stat-value">${optionData.current_price?.toFixed(2)}</span>
-          <span className="explain italic">Latest closing price used as S₀ in simulation</span>
-        </div>
-
-        <div className="glass stat-card accent-indigo">
-          <span className="stat-label">Annualised Volatility</span>
-          <span className="stat-value indigo">{optionData.volatility_pct}%</span>
-          <span className="stat-sub">1Y historical</span>
-          <span className="explain">std(log returns) × √252 trading days</span>
-        </div>
-
-        <div className="glass stat-card accent-blue">
-          <span className="stat-label">Quantum Speedup</span>
-          <span className="stat-value blue">O(1/N)</span>
-          <span className="stat-sub">vs classical O(1/√N)</span>
-          <span className="explain italic">Theoretical convergence rate vs classical O(1/√N)</span>
-        </div>
-
-      </div>
-
-      {/* ── Option pricing + VaR side by side ─────────────────────────────── */}
-      <div className="charts-row">
-        <QuantumVsClassical
+      <div className="grid-2">
+        <OptionPrice
           classical={optionData.classical?.option_price}
           quantum={optionData.quantum?.option_price}
+          stdError={optionData.classical?.std_error}
+          months={months}
         />
-        <VaRGauge
+        <ValueAtRisk
           classicalVar={varData.classical?.var}
           quantumVar={varData.quantum?.var}
-          portfolioValue={100000}
         />
       </div>
 
-      {/* ── Risk Intelligence ──────────────────────────────────────────────── */}
-      <div className="glass panel risk-intel-panel">
-        <div className="panel-title">
-          <span className="panel-title-text">Risk Intelligence</span>
-        </div>
-        <div className="rec-list">
-          {recs.map((r, i) => (
-            <RecRow key={i} tag={r.tag} color={r.color} text={r.text} />
+      <section className="card" aria-labelledby="assessment-title">
+        <header className="card-head">
+          <h2 id="assessment-title" className="card-title">Assessment</h2>
+        </header>
+        <ul className="assessment">
+          {assessment.map(item => (
+            <li key={item.label} className="assessment-item">
+              <div className="assessment-label">
+                {item.label}
+                <span className={`status status--${item.tone}`}>{item.status}</span>
+              </div>
+              <p className="assessment-text">{item.text}</p>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </section>
 
+      <details className="method">
+        <summary>How these numbers are calculated</summary>
+        <dl className="method-list">
+          <dt>Market data</dt>
+          <dd>
+            One year of daily closes from Yahoo Finance. Volatility is the standard deviation of
+            daily log returns × √252.
+          </dd>
+          <dt>Call option</dt>
+          <dd>
+            A European call gives the right to buy at the strike on expiry. It is priced as the
+            discounted expected payoff under geometric Brownian motion with a {RISK_FREE_RATE * 100}%
+            risk-free rate.
+          </dd>
+          <dt>Classical Monte Carlo</dt>
+          <dd>
+            {N_SIMULATIONS.toLocaleString('en-US')} simulated prices at expiry. Error shrinks as
+            O(1/√N); the standard error is shown next to the price.
+          </dd>
+          <dt>Quantum amplitude estimation</dt>
+          <dd>
+            The price distribution is split into {N_BINS} bins ({N_QUBITS} qubits), evenly spaced in
+            log-price, with the outer bins covering the tails. Iterative amplitude estimation (IQAE)
+            then estimates the expected payoff, with error shrinking as O(1/N) in the number of
+            queries, a quadratic speedup. Differences from the classical result come mostly from
+            the bin that contains the strike; more qubits bring them closer.
+          </dd>
+          <dt>Value at risk</dt>
+          <dd>
+            The loss that a {usd(PORTFOLIO_VALUE, 0)} position should not exceed over one trading
+            day, {Math.round(CONFIDENCE * 100)}% of the time, assuming zero expected return over
+            the day. The quantum figure is derived from an at-the-money call priced with IQAE,
+            whose value is proportional to the spread of returns.
+          </dd>
+        </dl>
+      </details>
     </div>
   )
 }

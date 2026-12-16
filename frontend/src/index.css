@@ -1,10 +1,69 @@
-/* Minimal base — all app styles live in App.css */
+:root {
+  --bg:            #fafafa;
+  --surface:       #ffffff;
+  --border:        #e5e5e5;
+  --border-strong: #d4d4d4;
+  --text:          #171717;
+  --text-2:        #525252;
+  --text-3:        #737373;
+  --accent:        #2563eb;
+  --focus:         rgb(37 99 235 / 0.35);
+  --positive:      #15803d;
+  --caution:       #a16207;
+  --negative:      #b91c1c;
+  --negative-bg:   #fef2f2;
+
+  --radius: 8px;
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:            #0b0b0c;
+    --surface:       #141416;
+    --border:        #26262a;
+    --border-strong: #3a3a40;
+    --text:          #ededed;
+    --text-2:        #a1a1aa;
+    --text-3:        #8b8b94;
+    --accent:        #60a5fa;
+    --focus:         rgb(96 165 250 / 0.4);
+    --positive:      #4ade80;
+    --caution:       #facc15;
+    --negative:      #f87171;
+    --negative-bg:   rgb(248 113 113 / 0.08);
+  }
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, p, dl, dd, ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
 }
 
 #root {
