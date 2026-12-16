@@ -1,47 +1,76 @@
-import yfinance as yf
+import logging
+import re
+import threading
+import time
+
 import numpy as np
+import yfinance as yf
 
-def fetch_stock_data(ticker: str, period: str = "1y"):
-    """
-    Fetch historical price data for a given ticker.
-    Period options: 1mo, 3mo, 6mo, 1y, 2y, 5y.
-    """
-    stock = yf.Ticker(ticker)
-    hist = stock.history(period=period)
+logger = logging.getLogger(__name__)
 
-    if hist.empty:
-        raise ValueError(f"No data found for ticker '{ticker}'. Check the symbol is valid.")
+CACHE_TTL_SECONDS = 600
+MIN_OBSERVATIONS = 20
+TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,11}$")
 
-    closing_prices = hist["Close"]
-    return closing_prices
 
-def get_current_price(ticker: str) -> float:
+class TickerNotFoundError(ValueError):
     """
-    Returns the most recent closing price.
-    This becomes the starting point (SO) in our Monte Carlo simulation.
+    The symbol is malformed or Yahoo Finance has no price history for it.
+    Subclasses ValueError so request validation reports a malformed symbol as a 422.
     """
-    prices = fetch_stock_data(ticker)
-    return float(prices.iloc[-1])
 
-def get_volatility(ticker: str, period: str = "1y") -> float:
-    """
-    Calculates annualised volatility from daily log returns.
-    """
-    prices = fetch_stock_data(ticker, period)
-    log_returns = np.log(prices / prices.shift(1)).dropna()
-    daily_vol = log_returns.std()
-    annualised_vol = daily_vol * np.sqrt(252)
-    return float(annualised_vol)
 
-def get_market_inputs(ticker: str) -> dict:
-    # Fetch once — derive both current price and volatility from the same download.
-    prices = fetch_stock_data(ticker)
-    current_price = float(prices.iloc[-1])
+class MarketDataUnavailableError(Exception):
+    """Yahoo Finance could not be reached or returned an error."""
+
+
+_cache: dict[str, tuple[float, dict]] = {}
+_cache_lock = threading.Lock()
+
+
+def normalize_ticker(ticker: str) -> str:
+    symbol = ticker.strip().upper()
+    if not TICKER_PATTERN.match(symbol):
+        raise TickerNotFoundError(f"'{ticker}' is not a valid ticker symbol.")
+    return symbol
+
+
+def _download_market_inputs(ticker: str) -> dict:
+    try:
+        hist = yf.Ticker(ticker).history(period="1y")
+    except Exception as exc:
+        logger.exception("Yahoo Finance request failed for %s", ticker)
+        raise MarketDataUnavailableError("Market data is temporarily unavailable.") from exc
+
+    prices = hist["Close"].dropna() if "Close" in hist else []
+    if len(prices) < MIN_OBSERVATIONS:
+        raise TickerNotFoundError(f"No price history found for '{ticker}'. Check the symbol is valid.")
+
     log_returns = np.log(prices / prices.shift(1)).dropna()
     vol = float(log_returns.std() * np.sqrt(252))
     return {
         "ticker": ticker,
-        "current_price": current_price,
+        "current_price": float(prices.iloc[-1]),
         "volatility": vol,
-        "volatility_pct": round(vol * 100, 2)
+        "volatility_pct": round(vol * 100, 2),
     }
+
+
+def get_market_inputs(ticker: str) -> dict:
+    """
+    Latest close and annualized volatility (std of daily log returns × √252) over one year.
+    Results are cached per ticker for CACHE_TTL_SECONDS, so one analysis touches Yahoo once.
+    """
+    symbol = normalize_ticker(ticker)
+    now = time.monotonic()
+
+    with _cache_lock:
+        hit = _cache.get(symbol)
+        if hit and now - hit[0] < CACHE_TTL_SECONDS:
+            return dict(hit[1])
+
+    data = _download_market_inputs(symbol)
+
+    with _cache_lock:
+        _cache[symbol] = (now, data)
+    return dict(data)
