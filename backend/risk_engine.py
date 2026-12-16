@@ -5,9 +5,6 @@ from classical_mc import sample_terminal_prices
 from market_data import get_market_inputs
 from quantum_mc import price_european_call_quantum
 
-# Expected return used for VaR. Over a one-day horizon the drift is negligible next to
-# volatility, and the usual convention is to assume zero rather than the risk-free rate
-# (which is a pricing assumption, not a forecast).
 VAR_DRIFT = 0.0
 
 
@@ -27,15 +24,6 @@ def calculate_portfolio_var(
     n_simulations: int = 10_000,
     seed: int | None = None,
 ) -> dict:
-    """
-    Value at Risk by Monte Carlo: simulate each stock's return over the horizon,
-    weight them into a portfolio return, and read off the loss at the
-    (1 - confidence) percentile.
-
-    Stocks are simulated independently, which ignores correlation between them.
-    That is exact for a single stock; for several it understates or overstates risk
-    depending on how correlated they are. A production system would use a covariance matrix.
-    """
     _validate(tickers, weights)
     rng = np.random.default_rng(seed)
     portfolio_returns = np.zeros(n_simulations)
@@ -73,14 +61,6 @@ def calculate_var_quantum(
     n_qubits: int = 3,
     seed: int | None = None,
 ) -> dict:
-    """
-    Proof-of-concept quantum VaR, derived from a quantum-priced at-the-money call.
-
-    With zero drift, an ATM call is worth C ≈ S0 · σ√T / √(2π), while the VaR is
-    S0 · z · σ√T. So VaR / S0 ≈ (C / S0) · z · √(2π): the call price measures the
-    spread of returns, and IQAE estimates it. A full quantum VaR would encode the
-    portfolio's loss distribution and search for the quantile, which needs more qubits.
-    """
     _validate(tickers, weights)
     var_scaling = norm.ppf(confidence_level) * np.sqrt(2 * np.pi)
     total = 0.0

@@ -9,12 +9,6 @@ def sample_terminal_prices(
     n_simulations: int,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """
-    Samples prices at time_horizon under geometric Brownian motion.
-
-    GBM has a closed-form terminal distribution, so one normal draw per path is exact.
-    Simulating intermediate steps would only matter for path-dependent payoffs.
-    """
     z = rng.standard_normal(n_simulations)
     return S0 * np.exp((drift - 0.5 * volatility ** 2) * time_horizon + volatility * np.sqrt(time_horizon) * z)
 
@@ -28,7 +22,6 @@ def price_european_call(
     n_simulations: int = 10_000,
     seed: int | None = None,
 ) -> dict:
-    """Prices a European call as the discounted mean payoff over simulated risk-neutral prices."""
     rng = np.random.default_rng(seed)
     final_prices = sample_terminal_prices(S0, volatility, risk_free_rate, time_horizon, n_simulations, rng)
 

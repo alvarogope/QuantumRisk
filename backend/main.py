@@ -26,7 +26,6 @@ app = FastAPI(
     version="1.1.0",
 )
 
-# Comma-separated list in ALLOWED_ORIGINS overrides the defaults.
 DEFAULT_ORIGINS = [
     "https://quantum-risk-z9ez.vercel.app",
     "http://localhost:5173",
@@ -39,15 +38,11 @@ allowed_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    # Vercel preview deployments of the frontend
     allow_origin_regex=os.getenv("ALLOWED_ORIGIN_REGEX", r"https://quantum-risk-z9ez-[a-z0-9-]+\.vercel\.app"),
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
 
-
-# ── Request models ────────────────────────────────────────────────────────────
-# Bounds keep a single request from exhausting memory or the function's time limit.
 
 Ticker  = Annotated[str, Field(min_length=1, max_length=12)]
 Qubits  = Annotated[int, Field(ge=1, le=4, description="Price-register qubits; runtime grows quickly above 4")]
@@ -100,8 +95,6 @@ class AnalyzeRequest(OptionRequest):
     confidence_level: float = Field(default=0.95, ge=0.5, le=0.999)
 
 
-# ── Error handling ────────────────────────────────────────────────────────────
-
 @app.exception_handler(TickerNotFoundError)
 async def _ticker_not_found(_: Request, exc: TickerNotFoundError):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
@@ -122,8 +115,6 @@ async def _unexpected(request: Request, exc: Exception):
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(status_code=500, content={"detail": "Something went wrong while running the analysis."})
 
-
-# ── Endpoints ─────────────────────────────────────────────────────────────────
 
 def _price_option(req: OptionRequest) -> dict:
     market = get_market_inputs(req.ticker)

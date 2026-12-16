@@ -20,7 +20,7 @@ export default function AnalysisForm({ onSubmit, loading }) {
   const [ticker, setTicker] = useState('AAPL')
   const [strike, setStrike] = useState(String(DEFAULT_STRIKE))
   const [months, setMonths] = useState(String(DEFAULT_MONTHS))
-  const [spot, setSpot]     = useState(null) // { ticker, price }
+  const [spot, setSpot]     = useState(null)
   const [fetchingSpot, setFetchingSpot] = useState(false)
 
   const lastFetched = useRef(null)
@@ -28,8 +28,6 @@ export default function AnalysisForm({ onSubmit, loading }) {
 
   const normalizedTicker = ticker.trim().toUpperCase()
 
-  // Look up the spot price and default the strike to 5% above it.
-  // Only the most recent request is allowed to update state.
   const loadSpot = async (raw) => {
     const t = raw.trim().toUpperCase()
     if (!t || t === lastFetched.current) return
@@ -67,7 +65,6 @@ export default function AnalysisForm({ onSubmit, loading }) {
     onSubmit({ ticker: normalizedTicker, strike: s, months: m })
   }
 
-  // Strike hint: show moneyness against the spot price for the current ticker
   const strikeNum  = clampInt(strike, STRIKE_MIN, STRIKE_MAX, DEFAULT_STRIKE)
   const knownSpot  = spot && spot.ticker === normalizedTicker ? spot.price : null
   const moneyness  = knownSpot ? (strikeNum / knownSpot - 1) * 100 : null

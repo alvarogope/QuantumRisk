@@ -14,14 +14,11 @@ TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,11}$")
 
 
 class TickerNotFoundError(ValueError):
-    """
-    The symbol is malformed or Yahoo Finance has no price history for it.
-    Subclasses ValueError so request validation reports a malformed symbol as a 422.
-    """
+    pass
 
 
 class MarketDataUnavailableError(Exception):
-    """Yahoo Finance could not be reached or returned an error."""
+    pass
 
 
 _cache: dict[str, tuple[float, dict]] = {}
@@ -57,10 +54,6 @@ def _download_market_inputs(ticker: str) -> dict:
 
 
 def get_market_inputs(ticker: str) -> dict:
-    """
-    Latest close and annualized volatility (std of daily log returns × √252) over one year.
-    Results are cached per ticker for CACHE_TTL_SECONDS, so one analysis touches Yahoo once.
-    """
     symbol = normalize_ticker(ticker)
     now = time.monotonic()
 

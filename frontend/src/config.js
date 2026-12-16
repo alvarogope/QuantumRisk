@@ -1,4 +1,3 @@
-// Simulation parameters shared by the API calls and the copy that describes them.
 export const PORTFOLIO_VALUE = 100_000
 export const N_SIMULATIONS   = 10_000
 export const N_QUBITS        = 3

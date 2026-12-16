@@ -16,13 +16,13 @@ A full-stack quantum finance application that prices European call options and c
 
 ---
 
-## 📸 Preview
+## Preview
 
 ### Dashboard — Option Pricing & VaR
 ![QuantumRisk Dashboard](assets/dashboard.png)
 
-### Risk Intelligence Panel
-![Risk Intelligence](assets/risk_intelligence.png)
+### Assessment Panel
+![Assessment](assets/Assessment.png)
 
 ---
 
@@ -36,19 +36,19 @@ This project implements IQAE (Iterative Quantum Amplitude Estimation) which achi
 
 ---
 
-## ✨ Features
+## Features
 
-- ⚛️ **Quantum Option Pricing** IQAE circuit encodes log-normal stock price distribution into quantum amplitudes and extracts expected option payoff with O(1/N) convergence
-- 📊 **Classical Baseline** Geometric Brownian Motion Monte Carlo with 10,000 simulated price paths for direct comparison
-- 📉 **Value at Risk** Portfolio VaR calculated at 95% confidence using both methods — maximum expected 1-day loss
-- 📡 **Live Market Data** Real stock prices and annualised volatility fetched from Yahoo Finance via yfinance
-- 🧠 **Risk Intelligence** Rule-based recommendations interpret results — volatility warnings, daily risk alerts, method agreement analysis
-- 🖥️ **Full-Stack Dashboard** FastAPI backend with React frontend — interactive risk dashboard with real-time analysis
-- 🔬 **Hardware-Honest** 3-qubit simulation (8 price bins) with documented constraints — quantum advantage is theoretical, ready for real hardware
+- **Quantum Option Pricing** IQAE circuit encodes log-normal stock price distribution into quantum amplitudes and extracts expected option payoff with O(1/N) convergence
+- **Classical Baseline** Geometric Brownian Motion Monte Carlo with 10,000 simulated prices at expiry, reported with its standard error
+- **Value at Risk** Portfolio VaR calculated at 95% confidence using both methods — maximum expected 1-day loss
+- **Live Market Data** Real stock prices and annualised volatility fetched from Yahoo Finance via yfinance
+- **Assessment** Rule-based recommendations interpret results — volatility warnings, daily risk alerts, method agreement analysis
+- **Full-Stack Dashboard** FastAPI backend with React frontend — interactive risk dashboard with real-time analysis
+- **Hardware-Honest** 3-qubit simulation (8 price bins) with documented constraints — quantum advantage is theoretical, ready for real hardware
 
 ---
 
-## ⚛️ How IQAE Works
+## How IQAE Works
 
 ```
 Stock Price Distribution → Log-Normal Bins → Quantum Amplitude Encoding
@@ -57,7 +57,7 @@ Stock Price Distribution → Log-Normal Bins → Quantum Amplitude Encoding
                                           StatePreparation(amplitudes)
                                           mcry(payoff_angle, controls, ancilla)
                                                         ↓
-                                    IterativeAmplitudeEstimation(ε=0.01)
+                         IterativeAmplitudeEstimation(adaptive ε, ~1% relative)
                                                         ↓
                                     result.estimation × max_payoff × discount_factor
                                                         ↓
@@ -66,52 +66,55 @@ Stock Price Distribution → Log-Normal Bins → Quantum Amplitude Encoding
 
 | Step | Operation | Description |
 |---|---|---|
-| 1 | **Discretise** | Price range divided into 2^n bins (3 qubits = 8 bins) |
-| 2 | **Encode Distribution** | Log-normal probabilities loaded as quantum amplitudes via StatePreparation |
+| 1 | **Discretise** | Log-price split into 2^n evenly spaced bins (3 qubits = 8 bins); the outer bins cover the tails |
+| 2 | **Encode Distribution** | Exact bin probabilities (from the normal CDF) loaded as quantum amplitudes via StatePreparation |
 | 3 | **Encode Payoff** | max(S-K, 0) payoff for each bin encoded as ancilla qubit rotation via mcry |
 | 4 | **IQAE** | Iterative Quantum Amplitude Estimation extracts expected payoff amplitude |
 | 5 | **Rescale** | Amplitude × max_payoff × discount factor = option price |
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 | Component | Role | Output |
 |---|---|---|
-| 🌐 **market_data.py** | Fetches live price and volatility from Yahoo Finance | S0, σ |
-| 📈 **classical_mc.py** | GBM Monte Carlo simulation, 10,000 paths | Option price |
-| ⚛️ **quantum_mc.py** | IQAE circuit with log-normal encoding and payoff oracle | Option price |
-| 📉 **risk_engine.py** | Portfolio VaR using both methods | VaR ($) |
-| 🔌 **main.py** | FastAPI app exposing /market-data, /price-option, /portfolio-var | JSON API |
-| 🖥️ **React Frontend** | Interactive dashboard consuming FastAPI endpoints | Live UI |
+| **market_data.py** | Fetches live price and volatility from Yahoo Finance | S0, σ |
+| **classical_mc.py** | GBM Monte Carlo simulation, 10,000 samples | Option price, std. error |
+| **quantum_mc.py** | IQAE circuit with log-normal encoding and payoff oracle | Option price |
+| **risk_engine.py** | Portfolio VaR using both methods | VaR ($) |
+| **main.py** | FastAPI app exposing /analyze, /market-data, /price-option, /portfolio-var with validated inputs | JSON API |
+| **React Frontend** | Interactive dashboard consuming FastAPI endpoints | Live UI |
 
 ---
 
-## 🗂️ Project Structure
+## Project Structure
 
 ```
 QuantumRisk/
 ├── backend/
-│   ├── main.py              # FastAPI app, CORS, Pydantic request models
-│   ├── market_data.py       # yfinance integration, volatility calculation
-│   ├── classical_mc.py      # GBM simulation, European call pricing
-│   ├── quantum_mc.py        # IQAE circuit, StatePreparation, payoff oracle
+│   ├── main.py              # FastAPI app, CORS, request validation, error handling
+│   ├── market_data.py       # yfinance integration, volatility, per-ticker cache
+│   ├── classical_mc.py      # GBM sampling, European call pricing
+│   ├── quantum_mc.py        # Discretisation, IQAE circuit, payoff oracle
 │   └── risk_engine.py       # Portfolio VaR, classical and quantum methods
 └── frontend/
     └── src/
         ├── App.jsx
+        ├── config.js                # Simulation parameters
+        ├── format.js                # Currency / percentage formatting
+        ├── assessment.js            # Rule-based assessment of results
         ├── api/
         │   └── quantumRisk.js       # axios calls to FastAPI
         └── components/
-            ├── TickerInput.jsx      # Ticker, strike, time horizon inputs
-            ├── RiskDashboard.jsx    # Results orchestration + Risk Intelligence
-            ├── QuantumVsClassical.jsx # Option pricing comparison panel
-            └── VaRGauge.jsx         # Value at Risk display
+            ├── AnalysisForm.jsx     # Ticker, strike, time to expiry inputs
+            ├── RiskDashboard.jsx    # Results layout, assessment, methodology
+            ├── OptionPrice.jsx      # Option price comparison table
+            └── ValueAtRisk.jsx      # Value at Risk comparison table
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -126,16 +129,12 @@ QuantumRisk/
 git clone https://github.com/alvarogope/QuantumRisk.git
 cd QuantumRisk
 
-# Create virtual environment and install dependencies
-uv venv
-.venv\Scripts\activate  # Windows
-source .venv/bin/activate  # macOS/Linux
-
-uv add fastapi uvicorn qiskit qiskit-algorithms qiskit-aer yfinance numpy scipy pydantic
+# Install dependencies (from pyproject.toml / uv.lock)
+uv sync
 
 # Start the backend
 cd backend
-uvicorn main:app --reload --port 8000
+uv run uvicorn main:app --reload --port 8000
 ```
 
 ### Frontend Setup
@@ -147,11 +146,17 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** — enter any Yahoo Finance ticker (AAPL, MSFT, TSLA, SHEL.L) and click Run Analysis.
+Open **http://localhost:5173**, enter any Yahoo Finance ticker (AAPL, MSFT, TSLA, SHEL.L) and click Run analysis.
+
+By default the frontend calls the deployed backend. To use your local one, create `frontend/.env.local` with:
+
+```
+VITE_API_URL=http://localhost:8000
+```
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
@@ -160,19 +165,19 @@ Open **http://localhost:5173** — enter any Yahoo Finance ticker (AAPL, MSFT, T
 | Classical Simulation | NumPy, SciPy, Geometric Brownian Motion |
 | Market Data | yfinance (Yahoo Finance) |
 | Backend | FastAPI, uvicorn, Pydantic |
-| Frontend | React 18, Vite, axios |
+| Frontend | React 19, Vite, axios |
 | Package Management | uv (backend), npm (frontend) |
 | Language | Python 3.12+, JavaScript (ES2022) |
 
 ---
 
-## ⚠️ Hardware Constraints
+## Hardware Constraints
 
 This project runs on a **classical statevector simulator**, not real quantum hardware. Key limitations:
 
 | Constraint | Value | Reason |
 |---|---|---|
-| Qubits | 3 | Simulator RAM grows as 2^n — 3 qubits = 8 price bins |
+| Qubits | 3 (API max 4) | Circuit depth and runtime grow quickly with qubits; 4 already takes ~6 s per request |
 | Price bins | 8 | Coarse discretisation — more qubits → more accurate |
 | Quantum advantage | Theoretical | Simulator has no speed advantage over classical |
 | Real hardware | Not connected | IBM Quantum integration is a planned extension |
@@ -181,7 +186,7 @@ Documenting hardware constraints honestly is itself good quantum engineering pra
 
 ---
 
-## 🎓 Research Context
+## Research Context
 
 This project implements quantum finance techniques from academic literature, specifically quantum amplitude estimation applied to Monte Carlo methods in derivatives pricing. The theoretical quadratic speedup of QAE over classical MC is one of the most researched near-term quantum advantage candidates in computational finance.
 

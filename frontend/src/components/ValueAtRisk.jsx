@@ -5,7 +5,6 @@ export default function ValueAtRisk({ classicalVar, quantumVar }) {
   const c = classicalVar ?? 0
   const q = quantumVar ?? 0
   const cPct = (c / PORTFOLIO_VALUE) * 100
-  // The 8-bin quantum estimate can overshoot the position value; cap the displayed share.
   const qPct = Math.min((q / PORTFOLIO_VALUE) * 100, 100)
   const overshoot = q > PORTFOLIO_VALUE
 
